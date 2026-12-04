@@ -32,6 +32,28 @@ export function clientForToken(token: string): SupabaseClient {
 }
 
 /**
+ * For logs when a token is refused: the token's header and a few claims, never the token or signature.
+ */
+function describeToken(token: string) {
+  try {
+    const [h, p] = token.split(".");
+    const header = JSON.parse(Buffer.from(h, "base64url").toString());
+    const c = JSON.parse(Buffer.from(p, "base64url").toString());
+    return JSON.stringify({
+      alg: header.alg,
+      kid: header.kid ? "present" : "missing",
+      role: c.role,
+      aud: c.aud,
+      iss: c.iss,
+      client_id: c.client_id ? "present" : "missing",
+      exp_in_s: typeof c.exp === "number" ? c.exp - Math.floor(Date.now() / 1000) : null,
+    });
+  } catch {
+    return `not a JWT (${token.split(".").length} parts, ${token.length} chars)`;
+  }
+}
+
+/**
  * Checks the bearer token Claude / ChatGPT sends. Returns undefined for
  * anything that isn't a valid, signed-in Supabase user token; withMcpAuth
  * then answers 401 and the client starts the OAuth flow.
@@ -43,10 +65,16 @@ export async function verifySupabaseToken(
   if (!bearerToken) return undefined;
 
   const { data, error } = await anonClient().auth.getClaims(bearerToken);
-  if (error || !data?.claims) return undefined;
+  if (error || !data?.claims) {
+    console.warn("[auth] token rejected by getClaims:", error?.name, error?.message, describeToken(bearerToken));
+    return undefined;
+  }
 
   const claims = data.claims as Record<string, unknown>;
-  if (claims.role !== "authenticated" || typeof claims.sub !== "string") return undefined;
+  if (claims.role !== "authenticated" || typeof claims.sub !== "string") {
+    console.warn("[auth] token rejected: not a signed-in user", describeToken(bearerToken));
+    return undefined;
+  }
 
   const scope = typeof claims.scope === "string" ? claims.scope : "";
   return {
