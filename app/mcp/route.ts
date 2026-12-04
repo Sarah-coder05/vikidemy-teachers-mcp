@@ -11,11 +11,13 @@ const handler = createMcpHandler(registerTools, {
 });
 
 // Every request must carry a valid Supabase user token. Without one the
-// client gets a 401 pointing at /.well-known/oauth-protected-resource and
-// starts the OAuth sign-in.
+// client gets a 401 pointing at /.well-known/oauth-protected-resource/mcp
+// (whose "resource" is this /mcp endpoint, matching the URL clients connect
+// to) and starts the OAuth sign-in.
 const authHandler = withMcpAuth(handler, verifySupabaseToken, {
   required: true,
   resourceUrl: process.env.PUBLIC_BASE_URL,
+  resourceMetadataPath: "/.well-known/oauth-protected-resource/mcp",
 });
 
 export { authHandler as GET, authHandler as POST, authHandler as DELETE };
