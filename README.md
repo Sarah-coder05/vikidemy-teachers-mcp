@@ -81,7 +81,7 @@ npm run dev                  # http://localhost:3000/mcp
 ```
 
 `.env.example` documents the variables. `PROFILE_URL_TEMPLATE` must match the
-public profile route in the main app, e.g. `https://teachers.vikidemy.com/{slug}`.
+public profile route in the main app, e.g. `https://teachers.vikidemyhub.com/t/{slug}`.
 
 Test it with the MCP Inspector:
 
