@@ -78,6 +78,11 @@ async function studentNames(db: SupabaseClient, teacherId: string): Promise<Map<
 // Tools
 // ---------------------------------------------------------------------------
 
+/** "1 class credit", "8 class credits": the wording the Vikidemy Teachers app uses everywhere. */
+function classCredits(n: number) {
+  return `${n} ${n === 1 ? "class credit" : "class credits"}`;
+}
+
 export function registerTools(server: McpServer) {
   // 1. Schedule ---------------------------------------------------------------
   server.registerTool(
@@ -137,10 +142,10 @@ export function registerTools(server: McpServer) {
   server.registerTool(
     "list_my_students",
     {
-      title: "List my students and their credits",
+      title: "List my students and their class credits",
       description:
         "List the tutor's students with class credits bought, used and remaining, plus each " +
-        "student's next booked class. Set only_running_low to see students with 1 or fewer credits left.",
+        "student's next booked class. Set only_running_low to see students with 1 or fewer class credits left.",
       inputSchema: z.object({
         only_running_low: z.boolean().default(false),
       }),
@@ -162,7 +167,7 @@ export function registerTools(server: McpServer) {
           .gte("starts_at", new Date().toISOString())
           .order("starts_at"),
       ]);
-      if (error) return fail(`Could not load credits: ${error.message}`);
+      if (error) return fail(`Could not load class credits: ${error.message}`);
 
       const nextClass = new Map<string, string>();
       for (const b of upcoming ?? []) if (!nextClass.has(b.student_id)) nextClass.set(b.student_id, b.starts_at);
@@ -179,12 +184,12 @@ export function registerTools(server: McpServer) {
         .sort((a, b) => a.left - b.left);
 
       if (!rows.length) {
-        return text(only_running_low ? "No students are running low on credits." : "You don't have any students with credits yet.");
+        return text(only_running_low ? "No students are running low on class credits." : "You don't have any students with class credits yet.");
       }
 
       const lines = rows.map((r) => {
         const next = nextClass.get(r.id);
-        return `- ${r.name}: ${r.left} credit(s) left (${r.used} used of ${r.bought})` +
+        return `- ${r.name}: ${classCredits(r.left)} left (${r.used} used of ${r.bought})` +
           (next ? `; next class ${formatDateTime(next, teacher.timezone)}` : "; no class booked");
       });
       return text(`${rows.length} student(s):\n${lines.join("\n")}`);
@@ -413,10 +418,10 @@ export function registerTools(server: McpServer) {
       const price = teacher.class_price_ngn;
       const lines = [`Booking link: ${url}`];
       if (price) {
-        lines.push(`Price per class: ${naira(price * 100)}`);
+        lines.push(`Price per class: ${naira(price * 100)} (1 class credit = 1 hour of class)`);
         for (const b of bundles ?? []) {
           const total = Math.round(price * b.credits * (1 - b.discount_percent / 100));
-          lines.push(`- ${b.credits} classes: ${naira(total * 100)}${b.discount_percent ? ` (${b.discount_percent}% off)` : ""}`);
+          lines.push(`- ${classCredits(b.credits)}: ${naira(total * 100)}${b.discount_percent ? ` (${b.discount_percent}% off)` : ""}`);
         }
       }
       if (!teacher.accepts_requests) lines.push("Note: your profile is set to not accept new class requests.");
